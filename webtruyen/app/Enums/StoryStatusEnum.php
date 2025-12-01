@@ -16,8 +16,8 @@ final class StoryStatusEnum extends Enum
 
     public static function getArrayView() {
         return [
-            'Chưa hoàn' => self::UNFINISHED,
-            'Đã hoàn' => self::COMPLETE,
+            'Còn tiếp' => self::UNFINISHED,
+            'Hoàn thành' => self::COMPLETE,
         ];
     }
 

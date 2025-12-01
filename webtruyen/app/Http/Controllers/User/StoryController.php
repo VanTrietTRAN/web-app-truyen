@@ -273,68 +273,124 @@ class StoryController extends Controller
         ]);
     }
 
-    public function store(StoreRequest $request)
-    {
-        $data = $request->validated();
-        $image = $request->file('image');
+//     public function store(StoreRequest $request)
+//     {
+//         $data = $request->validated();
+//         $image = $request->file('image');
 
-        DB::beginTransaction();
-        try {
-//            xử lý tác giả
-            $author = Author::query()
+//         DB::beginTransaction();
+//         try {
+// //            xử lý tác giả
+//             $author = Author::query()
+//                 ->firstOrCreate([
+//                     'name' => $data['author'],
+//                     'level' => AuthorLevelEnum::AUTHOR,
+//                 ]);
+//             if (isset($data['author_2'])) {
+//                 $author_2 = Author::query()
+//                     ->firstOrCreate([
+//                         'name' => $data['author_2'],
+//                         'level' => AuthorLevelEnum::EDITOR,
+//                     ]);
+//             }
+// //              Xử lý đăng truyện
+//             $story = $this->model->create([
+//                 'name' => Str::lower($data['name']),
+//                 'status' => (int)$data['status'],
+//                 'author_id' => $author->id,
+//                 'descriptions' => $data['descriptions'],
+//                 'level' => (int)$data['level'],
+//                 'pin' => StoryPinEnum::EDITING,
+//                 'user_id' => Auth::id(),
+//             ]);
+//             if (isset($data['author_2'])) {
+//                 $story->update([
+//                     'author_2_id' => $author_2->id,
+//                 ]);
+//             }
+
+// //            xử lý upload ảnh và lưu vào cơ sở dữ liệu
+//             $fileImageExtension = $image->extension();
+//             $fileImageName = "image.$fileImageExtension";
+//             $fileImageUrl = Storage::disk('public')
+//                 ->putFileAs("images/$story->id", $request->file('image'), $fileImageName);
+
+//             $story->update([
+//                 'image' => $fileImageUrl,
+//             ]);
+
+// //            xử lý liên kết truyện với thể loại
+//             $story->categories()->attach($data['categories']);
+
+//             DB::commit();
+//             return redirect()->route("user.$this->table.show", [$story->slug, $story->id])
+//                 ->with('success', 'Tạo truyện mới thành công');
+//         } catch (Throwable $e) {
+//             $link = "storage/$story->image";
+//             $path = "storage/images/$story->id";
+//             unlink($link);
+//             rmdir($path);
+//             DB::rollBack();
+//             echo "Error: " . $e->getMessage();
+//             return redirect()->back()->with('error', 'Tạo truyện thất bại' . $e->getMessage());
+//         }
+//     }
+public function store(StoreRequest $request)
+{
+    $data = $request->validated();
+    $image = $request->file('image');
+
+    DB::beginTransaction();
+    try {
+        // Xử lý tác giả
+        $author = Author::query()
+            ->firstOrCreate([
+                'name' => $data['author'],
+                'level' => AuthorLevelEnum::AUTHOR,
+            ]);
+
+        if (isset($data['author_2'])) {
+            $author_2 = Author::query()
                 ->firstOrCreate([
-                    'name' => $data['author'],
-                    'level' => AuthorLevelEnum::AUTHOR,
+                    'name' => $data['author_2'],
+                    'level' => AuthorLevelEnum::EDITOR,
                 ]);
-            if (isset($data['author_2'])) {
-                $author_2 = Author::query()
-                    ->firstOrCreate([
-                        'name' => $data['author_2'],
-                        'level' => AuthorLevelEnum::EDITOR,
-                    ]);
-            }
-//              Xử lý đăng truyện
-            $story = $this->model->create([
-                'name' => Str::lower($data['name']),
-                'status' => (int)$data['status'],
-                'author_id' => $author->id,
-                'descriptions' => $data['descriptions'],
-                'level' => (int)$data['level'],
-                'pin' => StoryPinEnum::EDITING,
-                'user_id' => Auth::id(),
-            ]);
-            if (isset($data['author_2'])) {
-                $story->update([
-                    'author_2_id' => $author_2->id,
-                ]);
-            }
-
-//            xử lý upload ảnh và lưu vào cơ sở dữ liệu
-            $fileImageExtension = $image->extension();
-            $fileImageName = "image.$fileImageExtension";
-            $fileImageUrl = Storage::disk('public')
-                ->putFileAs("images/$story->id", $request->file('image'), $fileImageName);
-
-            $story->update([
-                'image' => $fileImageUrl,
-            ]);
-
-//            xử lý liên kết truyện với thể loại
-            $story->categories()->attach($data['categories']);
-
-            DB::commit();
-            return redirect()->route("user.$this->table.show", [$story->slug, $story->id])
-                ->with('success', 'Tạo truyện mới thành công');
-        } catch (Throwable $e) {
-            $link = "storage/$story->image";
-            $path = "storage/images/$story->id";
-            unlink($link);
-            rmdir($path);
-            DB::rollBack();
-            echo "Error: " . $e->getMessage();
-            return redirect()->back()->with('error', 'Tạo truyện thất bại' . $e->getMessage());
         }
+
+        // Tạo truyện mới
+        $story = $this->model->create([
+            'name' => Str::lower($data['name']),
+            'status' => (int)$data['status'],
+            'author_id' => $author->id,
+            'descriptions' => $data['descriptions'],
+            'level' => (int)$data['level'],
+            'pin' => StoryPinEnum::EDITING,
+            'user_id' => Auth::id(),
+        ]);
+
+        if (isset($data['author_2'])) {
+            $story->update(['author_2_id' => $author_2->id]);
+        }
+
+        // Tạo thư mục và upload ảnh bìa
+        $directory = "public/storage/images/{$story->id}";
+        Storage::makeDirectory($directory);
+
+        $fileImageUrl = $image->storeAs($directory, 'image', 'public');
+
+        $story->update(['image' => $fileImageUrl]);
+
+        // Gắn thể loại cho truyện
+        $story->categories()->attach($data['categories']);
+
+        DB::commit();
+        return redirect()->route("user.$this->table.show", [$story->slug, $story->id])
+            ->with('success', 'Tạo truyện mới thành công');
+    } catch (\Throwable $e) {
+        DB::rollBack();
+        return redirect()->back()->with('error', 'Tạo truyện thất bại: ' . $e->getMessage());
     }
+}
 
     public function edit($id)
     {
@@ -392,77 +448,143 @@ class StoryController extends Controller
         ]);
     }
 
-    public function update(UpdateRequest $request, $id): \Illuminate\Http\RedirectResponse
-    {
-        DB::beginTransaction();
-        try {
-            //            xử lý tác giả
-            $author = Author::query()
-                ->firstOrCreate([
-                    'name' => $request->author,
-                    'level' => AuthorLevelEnum::AUTHOR,
-                ]);
-            if (isset($request->author_2)) {
-                $author_2 = Author::query()
-                    ->firstOrCreate([
-                        'name' => $request->author_2,
-                        'level' => AuthorLevelEnum::EDITOR,
-                    ]);
-            }
+//     public function update(UpdateRequest $request, $id): \Illuminate\Http\RedirectResponse
+//     {
+//         DB::beginTransaction();
+//         try {
+//             //            xử lý tác giả
+//             $author = Author::query()
+//                 ->firstOrCreate([
+//                     'name' => $request->author,
+//                     'level' => AuthorLevelEnum::AUTHOR,
+//                 ]);
+//             if (isset($request->author_2)) {
+//                 $author_2 = Author::query()
+//                     ->firstOrCreate([
+//                         'name' => $request->author_2,
+//                         'level' => AuthorLevelEnum::EDITOR,
+//                     ]);
+//             }
 
-            //              Xử lý đăng truyện
-            $story = $this->model->find($id);
+//             //              Xử lý đăng truyện
+//             $story = $this->model->find($id);
 
-            $slug = $story->slug;
-            if(Str::lower($request->name) !== Str::lower($story->name)) {
-                $slug = SlugService::createSlug(Story::class, 'slug', $request->name);
-            }
+//             $slug = $story->slug;
+//             if(Str::lower($request->name) !== Str::lower($story->name)) {
+//                 $slug = SlugService::createSlug(Story::class, 'slug', $request->name);
+//             }
 
-            $story->update([
-                'name' => Str::lower($request->name),
-                'status' => (int)$request->status,
-                'author_id' => $author->id,
-                'descriptions' => $request->descriptions,
-                'level' => (int)$request->level,
-                'slug' => $slug,
-                'pin' => StoryPinEnum::EDITING,
-            ]);
-            if (isset($request->author_2)) {
-                $story->update([
-                    'author_2_id' => $author_2->id,
-                ]);
-            }
+//             $story->update([
+//                 'name' => Str::lower($request->name),
+//                 'status' => (int)$request->status,
+//                 'author_id' => $author->id,
+//                 'descriptions' => $request->descriptions,
+//                 'level' => (int)$request->level,
+//                 'slug' => $slug,
+//                 'pin' => StoryPinEnum::EDITING,
+//             ]);
+//             if (isset($request->author_2)) {
+//                 $story->update([
+//                     'author_2_id' => $author_2->id,
+//                 ]);
+//             }
 
-//            xử lý upload ảnh và lưu vào cơ sở dữ liệu
-            if ($request->hasFile('image')) {
-                $image = $request->file('image');
-                $fileImageExtension = $image->extension();
-                $fileImageName = "image.$fileImageExtension";
+// //            xử lý upload ảnh và lưu vào cơ sở dữ liệu
+//             if ($request->hasFile('image')) {
+//                 $image = $request->file('image');
+//                 $fileImageExtension = $image->extension();
+//                 $fileImageName = "image.$fileImageExtension";
 
-                $link = "storage/$story->image";
-                unlink($link);
+//                 $link = "storage/$story->image";
+//                 unlink($link);
 
-                $fileImageUrl = Storage::disk('public')
-                    ->putFileAs("images/$story->id", $request->file('image'), $fileImageName);
+//                 $fileImageUrl = Storage::disk('public')
+//                     ->putFileAs("images/$story->id", $request->file('image'), $fileImageName);
 
-                $story->update([
-                    'image' => $fileImageUrl,
-                ]);
-            }
+//                 $story->update([
+//                     'image' => $fileImageUrl,
+//                 ]);
+//             }
 
-//            xử lý liên kết truyện với thể loại
-            $story->categories()->sync($request->categories);
+// //            xử lý liên kết truyện với thể loại
+//             $story->categories()->sync($request->categories);
 
-            DB::commit();
-            return redirect()->route("user.$this->table.show", [$story->slug, $story->id])
-                ->with('success', 'Thay đổi thông tin truyện thành công');
+//             DB::commit();
+//             return redirect()->route("user.$this->table.show", [$story->slug, $story->id])
+//                 ->with('success', 'Thay đổi thông tin truyện thành công');
+//         }
+//         catch (Throwable $e) {
+//             DB::rollBack();
+//             echo "Error: " . $e->getMessage();
+//             return redirect()->back()->with('error', 'Tạo truyện thất bại' . $e->getMessage());
+//         }
+//     }
+public function update(UpdateRequest $request, $id)
+{
+    DB::beginTransaction();
+    try {
+        // Xử lý tác giả
+        $author = Author::query()
+            ->firstOrCreate(['name' => $request->author, 'level' => AuthorLevelEnum::AUTHOR]);
+
+        if (isset($request->author_2)) {
+            $author_2 = Author::query()
+                ->firstOrCreate(['name' => $request->author_2, 'level' => AuthorLevelEnum::EDITOR]);
         }
-        catch (Throwable $e) {
-            DB::rollBack();
-            echo "Error: " . $e->getMessage();
-            return redirect()->back()->with('error', 'Tạo truyện thất bại' . $e->getMessage());
+
+        // Lấy truyện cần cập nhật
+        $story = $this->model->find($id);
+
+        $slug = $story->slug;
+        if (Str::lower($request->name) !== Str::lower($story->name)) {
+            $slug = SlugService::createSlug(Story::class, 'slug', $request->name);
         }
+
+        $story->update([
+            'name' => Str::lower($request->name),
+            'status' => (int)$request->status,
+            'author_id' => $author->id,
+            'descriptions' => $request->descriptions,
+            'level' => (int)$request->level,
+            'slug' => $slug,
+            'pin' => StoryPinEnum::EDITING,
+        ]);
+
+        if (isset($request->author_2)) {
+            $story->update(['author_2_id' => $author_2->id]);
+        }
+
+        // Xử lý ảnh bìa
+        if ($request->hasFile('image')) {
+            $image = $request->file('image');
+            $folderPath = "images/$story->id"; // Đường dẫn sẽ là "images/{story-id}"
+            $fileImageExtension = $image->getClientOriginalExtension(); // Lấy đuôi file
+            $fileImageName = "image.$fileImageExtension"; // Tên file: image.jpg (hoặc png)
+            
+            // Xóa ảnh cũ nếu tồn tại
+            if ($story->image && Storage::disk('public')->exists($story->image)) {
+                Storage::disk('public')->delete($story->image);
+            }
+            
+            // Upload ảnh mới
+            $fileImageUrl = Storage::disk('public')->putFileAs($folderPath, $image, $fileImageName);
+            $relativePath = str_replace('public/storage/', '', $fileImageUrl);
+            // Cập nhật đường dẫn vào CSDL (chỉ lưu phần liên quan sau 'public/')
+            $story->update(['image' => $relativePath]);
+        }
+
+        // Liên kết thể loại
+        $story->categories()->sync($request->categories);
+
+        DB::commit();
+        return redirect()->route("user.$this->table.show", [$story->slug, $story->id])
+            ->with('success', 'Cập nhật thông tin truyện thành công');
+    } catch (Throwable $e) {
+        DB::rollBack();
+        return redirect()->back()->with('error', 'Cập nhật thất bại: ' . $e->getMessage());
     }
+}
+
 
 
     public function destroy($id)

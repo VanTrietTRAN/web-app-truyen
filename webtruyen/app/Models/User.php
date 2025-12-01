@@ -76,4 +76,10 @@ class User extends Authenticatable
         return file_exists("storage/avatars/$this->id") ?
             asset("storage/$this->avatar") : $this->avatar;
     }
+
+    public function setting()
+{
+    return $this->hasOne(UserSetting::class);
+}
+
 }

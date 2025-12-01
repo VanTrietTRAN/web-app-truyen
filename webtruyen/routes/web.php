@@ -10,6 +10,8 @@ use Diglactic\Breadcrumbs\Breadcrumbs;
 use Diglactic\Breadcrumbs\Generator as BreadcrumbTrail;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Artisan;
+use App\Http\Controllers\User\UserSettingController;
+
 
 /*
 |--------------------------------------------------------------------------
@@ -36,9 +38,15 @@ Route::controller(AuthController::class)->group(function () {
 
     Route::get('/auth/redirect/{provider}', 'redirect')->name('auth.redirect');
     Route::get('/auth/callback/{provider}', 'callback')->name('auth.callback');
+    Route::post('/user/settings/update', [UserSettingController::class, 'update'])->name('user.settings.update');
+    Route::post('/user/settings/reset', [UserSettingController::class, 'resetToDefault'])->name('user.settings.reset');
 
     Route::post('/logout', 'logout')->name('logout');
 });
+
+
+
+
 
 Route::controller(HomeController::class)->group(function () {
     Route::get('/', 'index')->name('index');

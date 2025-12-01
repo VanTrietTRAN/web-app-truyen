@@ -78,7 +78,7 @@
                     </div>
                     @isset($story->author_2)
                         <div class="story_box_left_bottom_item">
-                            <strong>Người sửa:</strong>
+                            <strong>Người dịch:</strong>
                             <span>{{ $story->author_2->name }}</span>
                         </div>
                     @endisset

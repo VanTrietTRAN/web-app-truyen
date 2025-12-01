@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\View;
 
+use App\Models\UserSetting;
 class ChapterController extends Controller
 {
 
@@ -46,23 +47,53 @@ class ChapterController extends Controller
         ]);
     }
 
+    // public function show($slug, $number)
+    // {
+    //     $story = Story::query()->where('slug', $slug)->first();
+
+    //     $chapterList = $this->model->where('story_id', $story->id)->pluck('number')->toArray();
+
+    //     $chapter = $this->model->where('story_id', $story->id)
+    //     ->where('number', $number)->first();
+    //     $this->title = "Chương truyện";
+    //     View::share('title', $this->title);
+
+    //     return view("user.$this->table.show", [
+    //         'story' => $story,
+    //         'chapterList' => $chapterList,
+    //         'chapter' => $chapter,
+    //     ]);
+    // }
     public function show($slug, $number)
     {
         $story = Story::query()->where('slug', $slug)->first();
-
+        $chapter = $this->model->where('story_id', $story->id)->where('number', $number)->first();
         $chapterList = $this->model->where('story_id', $story->id)->pluck('number')->toArray();
-
-        $chapter = $this->model->where('story_id', $story->id)
-        ->where('number', $number)->first();
-        $this->title = "Chương truyện";
-        View::share('title', $this->title);
-
-        return view("user.$this->table.show", [
+    
+        // Lấy settings của người dùng hiện tại
+        $user_id = Auth::id(); // Lấy ID của người dùng đang đăng nhập
+        $settings = UserSetting::where('user_id', $user_id)->first();
+    
+        // Nếu không có settings, tạo mới với giá trị mặc định
+        if (!$settings) {
+            $settings = UserSetting::create([
+                'user_id' => $user_id,
+                'background_color' => '#ffffff',
+                'text_color' => '#000000',
+                'font_family' => 'Arial',
+                'font_size' => 16,
+                'line_height' => 150,
+            ]);
+        }
+    
+        return view('page.chapter', [
             'story' => $story,
-            'chapterList' => $chapterList,
             'chapter' => $chapter,
+            'chapterList' => $chapterList,
+            'settings' => $settings, // Truyền settings vào view
         ]);
     }
+
 
     public function create($slug)
     {

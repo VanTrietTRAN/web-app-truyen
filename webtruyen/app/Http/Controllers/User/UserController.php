@@ -21,180 +21,134 @@ class UserController extends Controller
 {
     public function index()
     {
-        $starQr = Star::query()
-            ->groupBy('story_id');
+        $userId = Auth::id();
 
-        $approvedStories = Story::query()
-            ->select('*')
-            ->withCount('view')
-            ->selectSub("
-            select count(number)
-            from chapters
-            where story_id = stories.id and pin = ". ChapterPinEnum::APPROVED ."
-            order by number desc limit 1
-            ", 'chapter_count')
-                ->withAvg('star', 'total')
-            ->where('pin', '>', StoryPinEnum::UPLOADING)
-            ->where('user_id', Auth::id())
-            ->groupBy('stories.id')
-            ->latest()
-            ->get()
-        ;
-
-        $uploadingStories = Story::query()
-            ->select('*')
-            ->selectSub("
-            select count(number)
-            from chapters
-            where story_id = stories.id
-            order by number desc limit 1
-            ", 'chapter_count')
-            ->where('pin', StoryPinEnum::UPLOADING)
-            ->where('user_id', Auth::id())
-            ->groupBy('stories.id')
-            ->latest()
-            ->get()
-        ;
-
-        $editingStories = Story::query()
-            ->select('*')
-            ->selectSub("
-            select count(number)
-            from chapters
-            where story_id = stories.id
-            order by number desc limit 1
-            ", 'chapter_count')
-            ->where('pin', StoryPinEnum::EDITING)
-            ->where('user_id', Auth::id())
-            ->groupBy('stories.id')
-            ->latest()
-            ->get()
-        ;
-
-        $notApprovedStories = Story::query()
-            ->select('*')
-            ->selectSub("
-            select count(number)
-            from chapters
-            where story_id = stories.id
-            order by number desc limit 1
-            ", 'chapter_count')
-            ->where('pin', StoryPinEnum::NOT_APPROVE)
-            ->where('user_id', Auth::id())
-            ->groupBy('stories.id')
-            ->latest()
-            ->get()
-        ;
+        $approvedStories = $this->getStoriesByPin(StoryPinEnum::APPROVED, $userId);
+        $uploadingStories = $this->getStoriesByPin(StoryPinEnum::UPLOADING, $userId);
+        $editingStories = $this->getStoriesByPin(StoryPinEnum::EDITING, $userId);
+        $notApprovedStories = $this->getStoriesByPin(StoryPinEnum::NOT_APPROVE, $userId);
 
         $chapters = Story::query()
             ->join('chapters', 'stories.id', '=', 'chapters.story_id')
-            ->where('chapters.pin', '=', ChapterPinEnum::NOT_APPROVE)
-            ->where('user_id', Auth::id())
+            ->where('chapters.pin', ChapterPinEnum::NOT_APPROVE)
+            ->where('user_id', $userId)
             ->oldest('chapters.updated_at')
-            ->get(['stories.*', 'chapters.number'])
-        ;
+            ->get(['stories.*', 'chapters.number']);
 
         View::share('title', 'Tổng hợp truyện');
-        return view('user.index', [
-            'approvedStories' => $approvedStories,
-            'uploadingStories' => $uploadingStories,
-            'notApprovedStories' => $notApprovedStories,
-            'editingStories' => $editingStories,
-            'chapters' => $chapters,
-        ]);
+        return view('user.index', compact(
+            'approvedStories',
+            'uploadingStories',
+            'editingStories',
+            'notApprovedStories',
+            'chapters'
+        ));
     }
+
     public function edit()
     {
         $user = Auth::user();
 
-        //        gender
         $genderEnum = UserGenderEnum::getValues();
-        $gender = [];
-        foreach ($genderEnum as $item) {
-            $gender[$item] = UserGenderEnum::getNameByValue($item);
-        }
+        $gender = array_map(fn($item) => UserGenderEnum::getNameByValue($item), $genderEnum);
 
-        $approvedStories = Story::query()
-            ->select('*')
-            ->withCount('view')
-            ->selectSub("
-            select count(number)
-            from chapters
-            where story_id = stories.id and pin = ". ChapterPinEnum::APPROVED ."
-            order by number desc limit 1
-            ", 'chapter_count')
-            ->withAvg('star', 'total')
-            ->where('pin', '>', StoryPinEnum::UPLOADING)
-            ->where('user_id', Auth::id())
-            ->groupBy('stories.id')
-            ->latest('updated_at')
-            ->get()
-        ;
-        return view("user.info.edit", [
-            'user' => $user,
-            'gender' => $gender,
-            'approvedStories' => $approvedStories,
-        ]);
+        $approvedStories = $this->getStoriesByPin(StoryPinEnum::APPROVED, $user->id);
+
+        return view("user.info.edit", compact('user', 'gender', 'approvedStories'));
     }
 
     public function deleteAvatar(): \Illuminate\Http\JsonResponse
     {
         try {
-            if (!(is_null(Auth::user()->avatar) || str_contains(Auth::user()->avatar, 'https'))) {
-                unlink("storage/" . Auth::user()->avatar);
+            $user = Auth::user();
+
+            if ($this->isValidAvatar($user->avatar)) {
+                Storage::disk('public')->delete($user->avatar);
             }
-            User::query()->find(Auth::id())->update(['avatar' => null]);
-            Auth::login(Auth::user());
+
+            $user->update(['avatar' => null]);
+            Auth::login($user);
+
             return response()->json(['success' => 'Đã xóa ảnh']);
         } catch (\Throwable $e) {
-            return response()->json(['error' => 'có lỗ! ' . $e->getMessage()]);
+            return response()->json(['error' => 'Có lỗi xảy ra: ' . $e->getMessage()]);
         }
     }
 
     public function update(UpdateRequest $request)
     {
-        $user = User::query()->find(Auth::id());
-
+        $user = Auth::user();
         $user->update($request->validated());
+
         Auth::login($user);
-        return redirect()->back()
-            ->with('success', 'Đã sửa thành công');
+        return redirect()->back()->with('success', 'Đã sửa thành công');
     }
 
     public function changeAvatar(Request $request): \Illuminate\Http\RedirectResponse
     {
         try {
-            $validateFile = Validator::make($request->all(), [
-                'image_new' => [
-                    'mimes:jpeg,jpg,png,gif',
-                    'required',
-                ]
-            ]);
-            if ($validateFile->fails())
-                return redirect()->back()->with('error', $validateFile->errors());
-
-            $user = User::query()->find(Auth::id());
-            $userAvatar = $user->avatar;
-
-            if (!(is_null($userAvatar) || str_contains($userAvatar, 'https')))
-                unlink("storage/$userAvatar");
-
-            $fileAvatarExtension = $request->file('image_new')->extension();
-            $fileAvatarName = "avatar.$fileAvatarExtension";
-            $fileAvatarUrl = Storage::disk('public')
-                ->putFileAs("avatars/$user->id",
-                    $request->file('image_new'),
-                    $fileAvatarName
-                );
-
-            $user->update([
-                'avatar' => $fileAvatarUrl,
+            $validator = Validator::make($request->all(), [
+                'image_new' => 'required|mimes:jpeg,jpg,png,gif',
             ]);
 
-            return redirect()->back()
-                ->with('success', 'Đã sửa thành công');
+            if ($validator->fails()) {
+                return redirect()->back()->with('error', $validator->errors());
+            }
+
+            $user = Auth::user();
+
+            // Xóa avatar cũ nếu tồn tại
+            if ($this->isValidAvatar($user->avatar)) {
+                Storage::disk('public')->delete($user->avatar);
+            }
+
+            // Tải lên avatar mới
+            $fileAvatarName = "avatar." . $request->file('image_new')->extension();
+            $fileAvatarPath = Storage::disk('public')->putFileAs(
+                "avatars/{$user->id}",
+                $request->file('image_new'),
+                $fileAvatarName
+            );
+
+            $user->update(['avatar' => $fileAvatarPath]);
+
+            return redirect()->back()->with('success', 'Đã sửa thành công');
         } catch (\Throwable $e) {
             return redirect()->back()->with('error', $e->getMessage());
         }
     }
+
+    /**
+     * Kiểm tra avatar có hợp lệ để xóa không
+     */
+    private function isValidAvatar(?string $avatar): bool
+    {
+        return !is_null($avatar) && !str_contains($avatar, 'https') && Storage::disk('public')->exists($avatar);
+    }
+
+    /**
+     * Lấy danh sách truyện theo trạng thái pin
+     */
+    private function getStoriesByPin(int $pin, int $userId)
+    {
+        return Story::query()
+            ->select('*')
+            ->withCount('view')
+            ->selectSub("
+                SELECT COUNT(number)
+                FROM chapters
+                WHERE story_id = stories.id
+                ORDER BY number DESC LIMIT 1
+            ", 'chapter_count')
+            ->where('pin', $pin)
+            ->where('user_id', $userId)
+            ->groupBy('stories.id')
+            ->latest()
+            ->get();
+    }
+    public function setting()
+{
+    return $this->hasOne(UserSetting::class);
+}
+
 }

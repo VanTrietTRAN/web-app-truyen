@@ -17,7 +17,7 @@ final class StoryLevelEnum extends Enum
     public static function getArrayView() {
         return [
             'Bản gốc' => self::AUTHOR,
-            'Bản chỉnh sửa' => self::EDITOR,
+            'Bản dịch' => self::EDITOR,
         ];
     }
     public static function getNameByValue($value) {
